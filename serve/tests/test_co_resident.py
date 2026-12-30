@@ -68,6 +68,9 @@ class CoResident(Base):
     def loaded(self):
         return [s.model for s in self.router.loaded_models()]
 
+    def rows(self):
+        return {m["id"]: m for m in self.get("/v1/models")[1]["data"]}
+
     def ends(self):
         return [e[1] for e in self.events if e[0] in ("end", "sleep", "evict")]
 
@@ -184,6 +187,41 @@ class IdleUnload(CoResident):
         self.assertEqual(replies["B"][0], 200)
 
 
+class IdleUnloaded(CoResident):
+    MAX = 1
+
+    def idle(self, name):
+        self.wait_for_idle()
+        self.svcs[name].last_request_at = time.time() - 100
+        self.assertEqual(self.router.unload(self.svcs[name], idle_for=50), "unloaded")
+
+    def marked(self):
+        return [name for name, row in self.rows().items() if row["idle_unloaded"]]
+
+    def test_the_model_stays_the_one_shown_until_it_or_another_loads(self):
+        self.chat("B")
+        self.assertEqual(self.marked(), [])
+        self.idle("B")
+        self.assertEqual((self.loaded(), self.marked()), ([], ["B"]))
+        self.assertIs(self.router.shown(), self.svcs["B"])
+        self.assertEqual(self.chat("B")[0], 200)
+        self.assertEqual((self.loaded(), self.marked()), (["B"], []))
+        self.idle("B")
+        self.assertEqual(self.chat("C")[0], 200)
+        self.assertEqual((self.loaded(), self.marked()), (["C"], []))
+
+    def test_a_model_unloaded_by_hand_is_not_marked(self):
+        self.chat("B")
+        self.idle("B")
+        self.router.unload(self.svcs["B"])
+        self.assertEqual(self.marked(), [])
+        self.chat("B")
+        self.wait_for_idle()
+        self.assertEqual(self.router.unload(self.svcs["B"]), "unloaded")
+        self.assertEqual(self.marked(), [])
+        self.assertIs(self.router.shown(), self.svcs["A"])
+
+
 class Parked(CoResident):
     CACHE = 10_000
 
@@ -273,9 +311,6 @@ class SleepOne(CoResident):
             return r.status, json.loads(r.read())
         finally:
             c.close()
-
-    def rows(self):
-        return {m["id"]: m for m in self.get("/v1/models")[1]["data"]}
 
     def test_one_model_sleeps_and_its_next_request_wakes_it(self):
         self.chat("A")

@@ -231,10 +231,11 @@ class Router(RouterQueue, RouterStatus):
             return next((svc for svc in self.services if name in svc.served_names()), None)
 
     def shown(self):
-        """The status routes show a swap target, an externally held model, the current model, or the first."""
+        """The status routes show a swap target, an externally held model, the current model, the one unloaded for being
+        idle, or the first."""
         with self.cv:
             target = self.swap["svc"] if self.swap else self.external_sleep or self.current
-        return target or self.front
+        return target or next((s for s in self.services if s.idle_unloaded), None) or self.front
 
     def models(self) -> list[dict]:
         """The rows listed by id. Pending and refused rows come from the config."""
@@ -251,6 +252,7 @@ class Router(RouterQueue, RouterStatus):
             model["status"] = {"value": "loading"}
         elif svc in self.pools and any(r.loaded() for r in self.pools[svc]):
             model["status"] = {"value": "loaded"}
+        model["idle_unloaded"] = model["idle_unloaded"] and model["status"]["value"] == "unloaded"
         why = self.errors.get(id(svc))
         if why and model["status"]["value"] == "unloaded":
             model["status"] = {"value": "failed", "error": why}
@@ -512,6 +514,8 @@ class Router(RouterQueue, RouterStatus):
         """Unload `svc`: evict a parked model without waking it; else stop its engine and drop it from the loaded."""
         svc = base_of(svc)
         primary = self.primary.get(svc, svc)
+        if idle_for is None:
+            primary.idle_unloaded = False
         if primary in self.pools:
             return self._unload_pool(primary, svc, idle_for)
         if not self.multi:
@@ -732,6 +736,8 @@ class Router(RouterQueue, RouterStatus):
         finally:
             for replica in replicas:
                 replica.loading = False
+        for svc in self.services if self.max_loaded == 1 else (new,):     # it takes the place of the one that was idle
+            svc.idle_unloaded = False
         print(f"[server] swap: {new.model} {'woke' if len(parked) == len(replicas) else 'ready'} in {time.time() - t:.1f} s", flush=True)
         return None
 

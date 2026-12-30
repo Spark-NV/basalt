@@ -80,6 +80,7 @@ class ServiceLoad:
         self.loading = True
         try:
             self._ensure_loaded()
+            self.idle_unloaded = False
             if self.on_loaded is not None:
                 self.on_loaded()
             # A cold load can outlast the idle timeout. Refresh it before releasing the fifo.
@@ -559,6 +560,7 @@ class ServiceLoad:
                 self.engine.unload()
             if self.vision is not None and hasattr(self.vision, "unload"):
                 self.vision.unload()
+            self.idle_unloaded = idle_for is not None
             print(f"[server] model unloaded{f' after {idle_for:.0f} s idle' if idle_for else ''}, the next request loads it", flush=True)
             return "unloaded"
         finally:
