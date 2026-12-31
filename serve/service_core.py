@@ -200,6 +200,7 @@ class ServiceCore:
     external_sleep = False                              # only an explicit wake may take the GPU back
     kv_formats = None                                   # the engine's --kv list for this model: supported, default, experimental
     card = None                                         # the console's model-menu facts: cards, KV type, slots
+    chat_templates = None                               # the user's own templates for this model (serve/chat_templates.py)
     vision_card = None                                  # the card of a numbered vision sidecar, beside the engine's
     _effort_probe = None                                # (template, dialect, effort) -> (effort_tiers()'s answer, native rejects)
     boot_error = None                                   # the start-up load's failure, for the requests queued behind it
@@ -223,6 +224,8 @@ class ServiceCore:
                "reasoning": self.reasoning_entry()}
         if self.kv_formats:
             row["kv"] = dict(self.kv_formats)
+        if self.chat_templates is not None:
+            row["chat_templates"] = self.chat_templates.row()
         if self.card:
             row["basalt"] = dict(self.card)
         if n_ctx:

@@ -320,6 +320,12 @@ def _schemas() -> dict:
                 "supported": {"type": "array", "items": {"type": "string"}},
                 "default": {"type": "string"},
                 "experimental": {"type": "array", "items": {"type": "string"}}}},
+            "chat_templates": {"type": "object", "properties": {
+                "dialect": {"type": "string"},
+                "names": {"type": "array", "items": {"type": "string"},
+                          "description": "what `chat_template_kwargs.template` may name besides `default`"},
+                "broken": {"type": "object", "additionalProperties": {"type": "string"},
+                           "description": "templates that can't be used, each with the reason"}}},
             "parent": {"type": "string", "description": "an adapter entry: the id of the model whose engine it runs on"},
             "reasoning": {"type": "object", "properties": {
                 "supported_efforts": {"type": "array", "items": {"type": "string"}},

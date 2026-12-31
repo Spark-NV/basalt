@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from serve.api.grammar import tool_grammar_enabled
+from serve.chat_templates import OWN
 from serve.engine.errors import EngineStarting, ModelBusy
 from serve.frontend import (EFFORT_TIERS, VIDEO_SAMPLING, ToolsWithDeferred, effort_kwargs, forced_call, images_of,
                             mark_think_literals, media_of, unmark_think_literals)
@@ -140,18 +141,31 @@ class ServicePrompt:
         return {"reasoning_effort_levels": levels,
                 "reasoning_effort_rejected": list(self._effort_probe[2]) if levels else []}
 
-    def render_prompt(self, messages, tools, kwargs) -> str:
+    def pick_template(self, kwargs) -> tuple:
+        """(the template a request asked for, its other kwargs): the model's own unless it names one of the user's."""
+        name = kwargs.get("chat_template")
+        if name is None:
+            return self.template, kwargs
+        kwargs = {k: v for k, v in kwargs.items() if k != "chat_template"}
+        if name == OWN:
+            return self.template, kwargs
+        if self.chat_templates is None:
+            raise ValueError("this server has no chat templates besides the model's own")
+        return self.chat_templates.get(name), kwargs
+
+    def render_prompt(self, messages, tools, kwargs, template=None) -> str:
         """Render the template. With `effort_end`, a non-default effort is rendered as the default up to the answer
         (same prefix, cache kept) and follows as a short system turn right before it."""
+        template = template or self.template
         kwargs = self.template_args(kwargs)
         effort = kwargs.get("reasoning_effort")
         off = kwargs.get("enable_thinking") is False
         if not self.effort_end or not self.dialect.effort_turn or (not off and effort in (None, "", "xhigh", "high")):
-            return self.template.render(messages, tools=tools, **kwargs)
+            return template.render(messages, tools=tools, **kwargs)
         base = {k: v for k, v in kwargs.items() if k not in ("reasoning_effort", "enable_thinking")}
-        history = self.template.render(messages, tools=tools, add_generation_prompt=False, **base)
-        full = self.template.render(messages, tools=tools, add_generation_prompt=True, **kwargs)
-        mine = self.template.render(messages, tools=tools, add_generation_prompt=False, **kwargs)
+        history = template.render(messages, tools=tools, add_generation_prompt=False, **base)
+        full = template.render(messages, tools=tools, add_generation_prompt=True, **kwargs)
+        mine = template.render(messages, tools=tools, add_generation_prompt=False, **kwargs)
         if not full.startswith(mine):                  # a template that cannot be split: render as asked
             return full
         tail = "" if off else self.dialect.effort_turn.format(EFFORT_TEXT.get(effort, EFFORT_TEXT["medium"]))
@@ -165,6 +179,7 @@ class ServicePrompt:
         prompt is tokenized whole.
         A reply the request has begun (continued_reply) follows the reply's header as plain text, tokenized afresh from
         its start as the model's own reply would be: the model goes on writing it."""
+        template, kwargs = self.pick_template(kwargs)
         messages, lead = continued_reply(messages, self.thinking_on(kwargs))
         disabled = isinstance(tools, _DisabledTools)
         if disabled:
@@ -175,12 +190,12 @@ class ServicePrompt:
             # State the restriction after the shared history, before any assistant prefill.
             role = "system" if self.dialect.late_system else "user"
             messages = [*messages, {"role": role, "content": "Do not call tools on this turn. Answer directly."}]
-        segmented = getattr(self.template, "render_spans", None)
+        segmented = getattr(template, "render_spans", None)
         if segmented is not None:
             prompt, plain, cuts = segmented(messages, tools=tools, **self.template_args(kwargs))
         else:
             marked, marked_tools, changed = mark_think_literals(messages, tools, self.literals)
-            prompt = self.render_prompt(marked, marked_tools, kwargs)
+            prompt = self.render_prompt(marked, marked_tools, kwargs, template)
             prompt, plain = unmark_think_literals(prompt, self.literals) if changed else (prompt, [])
             cuts = []
         if not lead:

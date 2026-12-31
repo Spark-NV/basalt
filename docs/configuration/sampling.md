@@ -52,6 +52,13 @@ its own system turn after the effort/tools turn when none leads); off by default
 Turning it on, or changing it within a conversation, changes the first system turn, so a stored conversation or its
 checkpoint misses once and the prompt is read again.
 
+`chat_template_kwargs.template` names a chat template of your own for one request: a file `NAME.jinja` in
+`chat-templates/DIALECT/` beside the config file, where `DIALECT` is `chat_templates.dialect` of the model's row in
+`/v1/models`. That row lists the names it found, and the reason for each file it can't use. `default`, or no name, is the
+model's own template. Files are read when a request needs them, so a new or changed one works without a restart. The reply
+is still parsed in the model's own format, so a template has to write that format too. A conversation that changes its
+template is read again from the start.
+
 `reasoning_wrap_up` reports the first budget or loop stop in a reply: `budget` for the token budget, `loop` for a repeated
 token, the code-block limit or thinking reopened after the server closed it. It is in `usage.completion_tokens_details` on
 the chat endpoint, `usage.output_tokens_details` on `/v1/responses` and `usage` on the Messages endpoint. It is absent

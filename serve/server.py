@@ -32,7 +32,7 @@ faulthandler.enable()   # a segfault leaves a Python traceback on stderr, before
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # also runnable as a script
 from serve import ROOT, service  # noqa: E402
-from serve.config import (build_parser, check_engine_flags,  # noqa: E402
+from serve.config import (build_parser, check_engine_flags, config_dir,  # noqa: E402
                           engine_build_of, engine_flags_of, grammar_words, model_line, model_settings, more_samplers_on, settings_view,
                           sampling_defaults_from_config, sampling_items, shared_line, slots_text,
                           start_items, with_spec)
@@ -44,6 +44,7 @@ from serve.engine.errors import EngineStartError  # noqa: E402
 from serve.engine.image_source import image_sources_of  # noqa: E402
 from serve.engine.flags import flag_int, flag_value  # noqa: E402
 from serve.engine.mock import MockEngine  # noqa: E402
+from serve.chat_templates import ChatTemplates  # noqa: E402
 from serve.config_edit import ConfigEditor  # noqa: E402
 from serve.config_text import ConfigText
 from serve.engine.process import ProcessEngine  # noqa: E402
@@ -509,6 +510,8 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
                   video_max_tokens=a.video_max_tokens or dialect.video_max_tokens or VIDEO_MAX_TOKENS,
                   more_samplers=more_samplers, gbnf_grammar=gbnf_grammar)
     svc.logs = logs
+    if a.config:
+        svc.chat_templates = ChatTemplates(config_dir(a.config), dialect.name)
     svc.idle_unload_s = a.idle_unload or 0
     svc.idle_sleep_s = a.idle_sleep or 0
     svc.min_free_vram_mib = a.min_free_vram_mib or 0

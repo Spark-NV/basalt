@@ -774,6 +774,8 @@ def openai_to_messages(req: dict, late_system: bool = False) -> tuple[list[dict]
         if not isinstance(template_kw["terse"], bool):
             raise ValueError(f"chat_template_kwargs.terse: expected true or false, not {template_kw['terse']!r}")
         kwargs["terse"] = template_kw["terse"]
+    if template_kw.get("template") is not None:      # one of the user's own (serve/chat_templates.py)
+        kwargs["chat_template"] = template_kw["template"]
     return place_late_system(messages, late_system), tools, kwargs
 
 
